@@ -1,6 +1,6 @@
 'use strict';
 // Сборщик архива: читает NEXUS.mrpack, берёт моды с Modrinth, сверяет SHA-512 и складывает обычный zip прямо в браузере.
-const PACK='/NEXUS-0.8.1.mrpack',$=s=>document.querySelector(s),say=t=>{$('#say').textContent=t},bar=k=>{$('.bar').hidden=false;$('.bar i').style.width=Math.round(k*100)+'%'};
+const PACK='/NEXUS-0.8.2.mrpack',$=s=>document.querySelector(s),say=t=>{$('#say').textContent=t},bar=k=>{$('.bar').hidden=false;$('.bar i').style.width=Math.round(k*100)+'%'};
 document.querySelectorAll('[data-copy]').forEach(b=>{const t=b.textContent;b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Адрес скопирован'}catch{const r=document.createRange();r.selectNodeContents(b);const s=getSelection();s.removeAllRanges();s.addRange(r);return}setTimeout(()=>b.textContent=t,1600)}});
 const T=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0}),crc=d=>{let c=~0;for(let i=0;i<d.length;i++)c=T[(c^d[i])&255]^(c>>>8);return~c>>>0};
 async function load(u,on){const r=await fetch(u);if(!r.ok)throw Error('файл не отдаётся ('+r.status+')');if(!r.body)return new Uint8Array(await r.arrayBuffer());const p=[],g=r.body.getReader();let n=0;for(;;){const{done,value}=await g.read();if(done)break;p.push(value);n+=value.length;on&&on(value.length)}const o=new Uint8Array(n);let i=0;for(const q of p){o.set(q,i);i+=q.length}return o}
