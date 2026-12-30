@@ -31,6 +31,13 @@ function Find-Java {
   foreach($d in $l){ if($d -and (Test-Path -LiteralPath $d)){ foreach($f in Get-ChildItem -LiteralPath $d -Recurse -Filter release -File -ErrorAction SilentlyContinue){ $t=[IO.File]::ReadAllText($f.FullName); if($t -match 'JAVA_VERSION="(\d+)' -and [int]$matches[1] -ge 21){ foreach($n in 'java.exe','java'){ $j=Join-Path $f.DirectoryName "bin\$n"; if(Test-Path -LiteralPath $j){ return $j } } } } } }
   Say 'Java 21 не нашлась, беру её у Eclipse Adoptium'; $a=(Invoke-RestMethod 'https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse')[0].binary.package
   $z="$Tmp\java.zip"; Get-One $a.link $z $a.checksum 'SHA256' 'Java 21'; [IO.Compression.ZipFile]::ExtractToDirectory($z,"$Tmp\java"); return (Get-ChildItem "$Tmp\java" -Recurse -Filter java.exe | Select-Object -First 1).FullName }
+function Close-Launcher {
+  while($x=@(Get-Process -Name 'KLauncher','TLauncher','MinecraftLauncher','Minecraft','LegacyLauncher' -ErrorAction SilentlyContinue)){ Say "Открыт лаунчер: $($x[0].ProcessName). Закройте его и игру, потом нажмите Enter" 'Yellow'; $a=Read-Host '  Enter, когда закроете. Если он не закрывается, напишите 1 и нажмите Enter'; if($a -eq '1'){ return } } }
+# Открыть лаунчер самим: по ярлыку из меню Пуск или с рабочего стола, который поставил сам лаунчер.
+function Open-Launcher($who){
+  $names=if($who -eq 'KLauncher'){ 'KLauncher' }elseif($who -eq 'Legacy Launcher'){ 'Legacy Launcher','TL Legacy' }else{ 'TLauncher','Minecraft Launcher' }
+  foreach($d in "$Data\Microsoft\Windows\Start Menu\Programs","$env:ProgramData\Microsoft\Windows\Start Menu\Programs",[Environment]::GetFolderPath('Desktop'),"$env:PUBLIC\Desktop"){ if(-not (Test-Path -LiteralPath $d)){ continue }; foreach($n in $names){ $l=Get-ChildItem -LiteralPath $d -Recurse -Filter "$n*.lnk" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'ninstall|далить|далени' } | Select-Object -First 1; if($l){ try{ Start-Process -FilePath $l.FullName; return $true }catch{ } } } }
+  return $false }
 function Add-Neo($root){
   $cl="$root\libraries\net\neoforged\neoforge\$Neo\neoforge-$Neo-client.jar"; $vj="$root\versions\neoforge-$Neo\neoforge-$Neo.json"; if((Test-Path -LiteralPath $cl) -and (Test-Path -LiteralPath $vj)){ Say 'NeoForge уже стоит' 'Green'; return }
   $jar="$Tmp\neoforge-$Neo-installer.jar"; Get-One "https://maven.neoforged.net/releases/net/neoforged/neoforge/$Neo/neoforge-$Neo-installer.jar" $jar $NeoSha 'SHA256' 'NeoForge'
@@ -44,12 +51,12 @@ function Add-Files($dir,$pack,$list){
   foreach($x in Get-ChildItem "$dir\mods" -Filter 'nexus-*.jar'){ if($keep -notcontains $x.Name){ [IO.File]::Delete($x.FullName) } }; [IO.File]::WriteAllLines($old,[string[]]$keep,$U)
   $o="$dir\options.txt"; if(-not (Test-Path -LiteralPath $o)){ [IO.File]::WriteAllText($o,"lang:ru_ru`nonboardAccessibility:false`ntutorialStep:none`nskipMultiplayerWarning:true`njoinedFirstServer:true`n",$U) } }
 
-Write-Host ''; Write-Host '  NEXUS: битва за город' -ForegroundColor Yellow; Write-Host '  Ставлю всё сам. Закройте Minecraft и лаунчер, это окно не закрывайте.'; Write-Host ''
+Write-Host ''; Write-Host '  NEXUS: битва за город' -ForegroundColor Yellow; Write-Host '  Ставлю всё сам, 3-5 минут. Это окно не закрывайте.'; Write-Host ''; Close-Launcher
 if(-not [Environment]::Is64BitOperatingSystem){ throw 'нужен 64-битный Windows' }
 $t=@(); if(Test-Path -LiteralPath "$Data\KLauncher\game"){ $t+=@{n='KLauncher';k='kl';d="$Data\KLauncher\game"} }
 $m="$Data\.minecraft"; if(Test-Path -LiteralPath $m){ $who='официальный лаунчер'; if(Test-Path -LiteralPath "$Data\.tlauncher"){ $who='TLauncher или официальный лаунчер' }; $t+=@{n=$who;k='mc';d=$m} }
 $g="$Data\.tlauncher\legacy\Minecraft\game"; if(Test-Path -LiteralPath $g){ $t+=@{n='Legacy Launcher';k='mc';d=$g} }
-if(-not $t.Count){ throw "не нашёл лаунчер Minecraft. Поставьте его, запустите один раз и откройте этот файл снова. Для Modrinth App, Prism и ATLauncher есть отдельный файл на $Site" }
+if(-not $t.Count){ throw "не нашёл лаунчер Minecraft. Поставьте любой, запустите в нём Minecraft один раз, закройте и откройте этот файл снова. Для Modrinth App, Prism и ATLauncher есть отдельный файл на $Site" }
 $s=$t[0]; if($t.Count -gt 1){ Say 'Нашёл несколько лаунчеров. Каким играете?' 'White'; for($i=0;$i -lt $t.Count;$i++){ Say "$($i+1). $($t[$i].n)" 'White' }; do{ $a=Read-Host '  Номер' }until($a -match '^\d$' -and [int]$a -ge 1 -and [int]$a -le $t.Count); $s=$t[[int]$a-1] }
 $free=(New-Object IO.DriveInfo ([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($s.d)))).AvailableFreeSpace; if($free -lt 2GB){ throw 'на диске меньше 2 ГБ свободного места' }
 Say "Лаунчер: $($s.n)" 'Green'
@@ -61,4 +68,6 @@ $pack=[IO.Compression.ZipFile]::OpenRead($pf); try{ $r=New-Object IO.StreamReade
   else{ Add-Files "$($s.d)\nexus" $pack $list; [void][IO.Directory]::CreateDirectory("$($s.d)\versions\NEXUS"); $r=New-Object IO.StreamReader ($pack.GetEntry('nexus/mc.json').Open()),$U; [IO.File]::WriteAllText("$($s.d)\versions\NEXUS\NEXUS.json",$r.ReadToEnd(),$U); $r.Dispose()
     foreach($n in 'launcher_profiles.json','launcher_profiles_microsoft_store.json'){ $f="$($s.d)\$n"; if(-not (Test-Path -LiteralPath $f)){ continue }; try{ $j=[IO.File]::ReadAllText($f) | ConvertFrom-Json; if(-not $j.profiles){ continue }; Copy-Item -LiteralPath $f "$f.nexus-backup" -Force; $now=[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); $q=[pscustomobject]@{name='NEXUS';type='custom';lastVersionId='NEXUS';icon='TNT';javaArgs='-Xmx4G';created=$now;lastUsed=$now}; $j.profiles | Add-Member -NotePropertyName 'nexus' -NotePropertyValue $q -Force; [IO.File]::WriteAllText($f,($j | ConvertTo-Json -Depth 30),$U) }catch{ Say "Профиль в $n не записан, выберите версию NEXUS сами" 'Yellow' } } }
 }finally{ $pack.Dispose() }
-Write-Host ''; Say 'ГОТОВО!' 'Green'; Say 'Откройте лаунчер, выберите версию NEXUS и нажмите «Играть».' 'White'; Say 'Игра сама зайдёт на сервер. Останется придумать пароль.' 'White'; Say "Адрес на всякий случай: $Addr"
+Write-Host ''; Say 'ГОТОВО!' 'Green'; $o=Open-Launcher $s.n
+if($o){ Say 'Лаунчер открывается. Дальше два шага:' 'White' }else{ Say 'Откройте свой лаунчер. Дальше два шага:' 'White' }
+Say '1. Выберите версию NEXUS и нажмите «Играть»' 'White'; Say '2. Придумайте пароль. Всё, вы в игре' 'White'; Write-Host ''; Say 'Адрес вводить не нужно, игра зайдёт на сервер сама. В следующий раз хватит одной кнопки «Играть».'; Say "На всякий случай адрес: $Addr"
